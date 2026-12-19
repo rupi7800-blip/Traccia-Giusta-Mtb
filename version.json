@@ -1,8 +1,7 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "date": "19/12/2026",
   "notes": [
-    "Nuovo tasto «Cerca sulla mappa»: il centro della mappa, segnato da un mirino, è il punto da cui si calcola il raggio di ricerca",
-    "Rimossi i percorsi di esempio e il tasto «Togli esempi»"
+    "Sulla mappa compare un cerchio verde centrato sul mirino: mostra l'area che verrà cercata e si allarga o si stringe con il «Raggio di ricerca»"
   ]
 }
