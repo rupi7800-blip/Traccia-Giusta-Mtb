@@ -1,9 +1,8 @@
 {
-  "version": "1.1.0",
-  "date": "17/11/2026",
+  "version": "1.1.1",
+  "date": "19/12/2026",
   "notes": [
-    "Nuova grafica: più chiara, naturale e con accesso rapido alle funzioni principali",
-    "Ricerche più veloci: risultati recenti riutilizzati, luoghi e percorsi cercati insieme, tempi di attesa limitati con nuovo tentativo automatico",
-    "Indicatori di caricamento più chiari"
+    "Corretto un problema che poteva interrompere la ricerca dei percorsi nelle zone più ampie: ora l'app attende la risposta del server di OpenStreetMap",
+    "Messaggio di attesa quando la ricerca richiede più tempo"
   ]
 }

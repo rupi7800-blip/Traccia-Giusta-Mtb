@@ -805,7 +805,7 @@ const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.priv
 async function fetchT(url,opt,ms){
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms||30000);
   try{return await fetch(url,Object.assign({},opt,{signal:ctl.signal}));}
-  catch(e){if(e&&e.name==="AbortError")throw new Error("Il servizio non risponde in tempo. Controlla la connessione e riprova.");throw e;}
+  catch(e){if(e&&e.name==="AbortError")throw Object.assign(new Error("Il servizio non risponde in tempo: la zona potrebbe essere troppo ampia. Riduci il raggio o riprova tra poco."),{timedOut:true});throw e;}
   finally{clearTimeout(tm);}
 }
 /* cache in memoria (solo sessione): stessa richiesta uguale entro pochi minuti = nessuna nuova chiamata.
@@ -820,11 +820,14 @@ function cached(key,ttl,fn){
   return p;
 }
 function overpass(q){return cached("op|"+q,NET_TTL,()=>overpassRaw(q));}
+/* il tempo d'attesa segue il limite dichiarato nella query ([timeout:N]) più un margine di rete */
+function overpassWait(q){const m=/\[timeout:(\d+)\]/.exec(q);return((m?+m[1]:60)+20)*1000;}
 async function overpassRaw(q){
-  let lastErr;
+  let lastErr,scaduto=false;const wait=overpassWait(q);
   for(let giro=0;giro<2;giro++){
-    for(const url of OVERPASS){try{const r=await fetchT(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}},45000);
-      if(r.ok){const j=await r.json();if(j&&j.remark)netCache.delete("op|"+q);return j;}lastErr=new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");}catch(e){lastErr=e;}}
+    for(const url of OVERPASS){try{const r=await fetchT(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}},wait);
+      if(r.ok){const j=await r.json();if(j&&j.remark)netCache.delete("op|"+q);return j;}lastErr=new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");}catch(e){lastErr=e;if(e&&e.timedOut)scaduto=true;}}
+    if(scaduto)break;/* una zona troppo grande non migliora riprovando: meglio dirlo subito */
     if(giro===0)await sleep(1200);
   }
   throw lastErr;
@@ -899,8 +902,10 @@ async function runSearch(center,label,fresh){
   searchCenter=[center.lat,center.lon];initMap();drawRadius();zoomToRadius(searchCenter);
   setStatus(`Cerco ${[...acts.map(a=>ACT[a].label.toLowerCase()),...pois.map(k=>POI[k].plural)].join(", ")} attorno a ${label}…`,false,true);
   if(acts.length&&!tracks.some(t=>!isOwn(t)&&t.source!=="esempio"))$("results").innerHTML='<div class="skel" aria-hidden="true"></div><div class="skel" aria-hidden="true"></div>';
+  let slow=null;
   try{
     /* luoghi e percorsi sono richieste indipendenti: partono insieme */
+    slow=setTimeout(()=>{if(busy&&mySeq===searchSeq)setStatus("Il server di OpenStreetMap sta elaborando la zona: può servire fino a un minuto…",false,true);},15000);
     const poiP=pois.length?searchPOI(R,c,pois,mySeq):null;if(poiP)poiP.catch(()=>{});
     if(acts.length){
       const parts=[];
@@ -940,7 +945,7 @@ async function runSearch(center,label,fresh){
   }catch(err){
     setStatus(err instanceof TypeError?"Non riesco a raggiungere OpenStreetMap. Controlla la connessione e riprova.":err.message,true);
     render();
-  }finally{netFresh=false;busy=false;$("search").disabled=$("near").disabled=$("refresh").disabled=false;}
+  }finally{clearTimeout(slow);netFresh=false;busy=false;$("search").disabled=$("near").disabled=$("refresh").disabled=false;}
 }
 
 /* ---------- luoghi: campeggi, agricampeggi, SUP ---------- */
@@ -1434,6 +1439,6 @@ try{const az=new URLSearchParams(location.search).get("azione");if(az==="vicino"
   if(location.hash==="#miei")setTimeout(()=>$("miei").scrollIntoView(),400);}catch(e){}
 if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,EXAMPLES,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
 </script>
-<script src="aggiornamenti.js" data-version="1.1.0"></script>
+<script src="aggiornamenti.js" data-version="1.1.1"></script>
 </body>
 </html>
