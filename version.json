@@ -1,9 +1,8 @@
 {
-  "version": "1.1.0",
-  "date": "17/11/2026",
+  "version": "1.2.0",
+  "date": "19/12/2026",
   "notes": [
-    "Nuova grafica: più chiara, naturale e con accesso rapido alle funzioni principali",
-    "Ricerche più veloci: risultati recenti riutilizzati, luoghi e percorsi cercati insieme, tempi di attesa limitati con nuovo tentativo automatico",
-    "Indicatori di caricamento più chiari"
+    "Ricerca semplificata: una sola casella che riconosce luoghi, paesi, regioni, nomi e numeri dei sentieri",
+    "Un solo tasto Cerca"
   ]
 }

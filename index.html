@@ -290,6 +290,10 @@ summary{min-height:36px;display:flex;align-items:center}
   .btn{padding:10px 14px}.actions .btn{flex:1 1 auto}
 }
 @media (min-width:900px){.wrap{max-width:860px}}
+.searchbox label{color:var(--forest)}
+.searchbox input{min-height:54px;font-size:1.08rem;padding:12px 14px 12px 44px;border:2px solid var(--forest);border-radius:14px;box-shadow:0 2px 10px color-mix(in srgb,var(--forest) 18%,transparent);
+  background:var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b5a43' stroke-width='2.2' stroke-linecap='round'><circle cx='11' cy='11' r='6.5'/><path d='M16 16l5 5'/></svg>") 14px center/20px no-repeat}
+.searchbox input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--forest) 28%,transparent)}
 </style>
 </head>
 <body>
@@ -338,24 +342,17 @@ summary{min-height:36px;display:flex;align-items:center}
     <h2 id="h-src">Dove cercare</h2>
     <div class="actions" id="act-checks" role="group" aria-label="Attività da cercare"></div>
     <div class="field"><span class="lbl">Luoghi da mostrare sulla mappa</span><div class="actions" id="poi-checks" role="group" aria-label="Luoghi"></div></div>
-    <div class="grid">
-      <div class="field"><label for="s-place">Località in Italia</label><input id="s-place" type="search" placeholder="Es. Cortina d'Ampezzo, Finale Ligure, Matera" autocomplete="off" enterkeyhint="search"></div>
-      <div class="field"><label for="s-rad">Raggio di ricerca</label><div class="row"><input id="s-rad" type="range" min="1" max="25" step="1" value="10"><span class="val" id="v-rad"></span></div></div>
-    </div>
-    <div class="grid">
-      <div class="field"><label for="n-name">Itinerario per nome</label><input id="n-name" type="search" placeholder="Es. Sentiero del Viandante, Via Francisca" autocomplete="off" enterkeyhint="search"></div>
-      <div class="field"><label for="n-where">Dove cercarlo</label><select id="n-where"><option value="map">Nella zona visibile sulla mappa</option><option value="it">In tutta Italia (più lento)</option></select></div>
-    </div>
-    <div class="actions"><button class="btn ghost" id="n-go" type="button">Cerca per nome</button></div>
+    <div class="field searchbox"><label for="s-place">Ricerca</label><input id="s-place" type="search" placeholder="Luogo, paese, regione, nome o numero del sentiero" autocomplete="off" enterkeyhint="search"></div>
+    <div class="field"><label for="s-rad">Raggio di ricerca</label><div class="row"><input id="s-rad" type="range" min="1" max="25" step="1" value="10"><span class="val" id="v-rad"></span></div></div>
     <div class="n-results" id="n-results" hidden></div>
     <div class="actions">
-      <button class="btn" id="search" type="button">Cerca percorsi</button>
+      <button class="btn" id="search" type="button">Cerca</button>
       <button class="btn ghost" id="near" type="button">Vicino a me</button>
       <button class="btn ghost" id="refresh" type="button">Aggiorna</button>
       <span class="btn ghost filebtn">Importa GPX<input type="file" id="gpx" accept=".gpx,application/gpx+xml" multiple aria-label="Importa file GPX"></span>
       <button class="btn ghost" id="clear" type="button">Togli esempi</button>
     </div>
-    <p class="hint">"Vicino a me" cerca attorno alla tua posizione nel raggio scelto. Senza località si cerca attorno al centro della mappa. "Aggiorna" ripete l'ultima ricerca con le impostazioni attuali. Un GPX importato prende l'attività della scheda aperta in alto.</p>
+    <p class="hint">Scrivi un luogo, un paese, una regione, il nome o il numero di un sentiero: l'app capisce da sola cosa cerchi. Con la casella vuota si cerca attorno al centro della mappa. "Vicino a me" cerca attorno alla tua posizione nel raggio scelto. "Aggiorna" ripete l'ultima ricerca con le impostazioni attuali. Un GPX importato prende l'attività della scheda aperta in alto.</p>
     <p class="status" id="status" role="status"></p>
   </section>
 
@@ -805,7 +802,7 @@ const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.priv
 async function fetchT(url,opt,ms){
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms||30000);
   try{return await fetch(url,Object.assign({},opt,{signal:ctl.signal}));}
-  catch(e){if(e&&e.name==="AbortError")throw new Error("Il servizio non risponde in tempo. Controlla la connessione e riprova.");throw e;}
+  catch(e){if(e&&e.name==="AbortError")throw Object.assign(new Error("Il servizio non risponde in tempo: la zona potrebbe essere troppo ampia. Riduci il raggio o riprova tra poco."),{timedOut:true});throw e;}
   finally{clearTimeout(tm);}
 }
 /* cache in memoria (solo sessione): stessa richiesta uguale entro pochi minuti = nessuna nuova chiamata.
@@ -820,11 +817,14 @@ function cached(key,ttl,fn){
   return p;
 }
 function overpass(q){return cached("op|"+q,NET_TTL,()=>overpassRaw(q));}
+/* il tempo d'attesa segue il limite dichiarato nella query ([timeout:N]) più un margine di rete */
+function overpassWait(q){const m=/\[timeout:(\d+)\]/.exec(q);return((m?+m[1]:60)+20)*1000;}
 async function overpassRaw(q){
-  let lastErr;
+  let lastErr,scaduto=false;const wait=overpassWait(q);
   for(let giro=0;giro<2;giro++){
-    for(const url of OVERPASS){try{const r=await fetchT(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}},45000);
-      if(r.ok){const j=await r.json();if(j&&j.remark)netCache.delete("op|"+q);return j;}lastErr=new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");}catch(e){lastErr=e;}}
+    for(const url of OVERPASS){try{const r=await fetchT(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}},wait);
+      if(r.ok){const j=await r.json();if(j&&j.remark)netCache.delete("op|"+q);return j;}lastErr=new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");}catch(e){lastErr=e;if(e&&e.timedOut)scaduto=true;}}
+    if(scaduto)break;/* una zona troppo grande non migliora riprovando: meglio dirlo subito */
     if(giro===0)await sleep(1200);
   }
   throw lastErr;
@@ -835,7 +835,7 @@ async function geocodeRaw(q){
   const r=await fetchT("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&accept-language=it&q="+encodeURIComponent(q),null,15000);
   if(!r.ok)throw new Error("Ricerca della località non riuscita.");const j=await r.json();
   if(!j.length)throw new Error(`Non trovo "${q}" in Italia. Prova con il nome del comune.`);
-  return{lat:+j[0].lat,lon:+j[0].lon,name:j[0].display_name.split(",").slice(0,2).join(",")};
+  return{lat:+j[0].lat,lon:+j[0].lon,name:j[0].display_name.split(",").slice(0,2).join(","),cls:j[0].category||j[0].class||"",addr:j[0].addresstype||j[0].type||""};
 }
 function chainWays(geoms){
   const segs=geoms.filter(g=>g&&g.length>1).map(g=>g.slice());if(!segs.length)return[];
@@ -899,8 +899,10 @@ async function runSearch(center,label,fresh){
   searchCenter=[center.lat,center.lon];initMap();drawRadius();zoomToRadius(searchCenter);
   setStatus(`Cerco ${[...acts.map(a=>ACT[a].label.toLowerCase()),...pois.map(k=>POI[k].plural)].join(", ")} attorno a ${label}…`,false,true);
   if(acts.length&&!tracks.some(t=>!isOwn(t)&&t.source!=="esempio"))$("results").innerHTML='<div class="skel" aria-hidden="true"></div><div class="skel" aria-hidden="true"></div>';
+  let slow=null;
   try{
     /* luoghi e percorsi sono richieste indipendenti: partono insieme */
+    slow=setTimeout(()=>{if(busy&&mySeq===searchSeq)setStatus("Il server di OpenStreetMap sta elaborando la zona: può servire fino a un minuto…",false,true);},15000);
     const poiP=pois.length?searchPOI(R,c,pois,mySeq):null;if(poiP)poiP.catch(()=>{});
     if(acts.length){
       const parts=[];
@@ -940,7 +942,7 @@ async function runSearch(center,label,fresh){
   }catch(err){
     setStatus(err instanceof TypeError?"Non riesco a raggiungere OpenStreetMap. Controlla la connessione e riprova.":err.message,true);
     render();
-  }finally{netFresh=false;busy=false;$("search").disabled=$("near").disabled=$("refresh").disabled=false;}
+  }finally{clearTimeout(slow);netFresh=false;busy=false;$("search").disabled=$("near").disabled=$("refresh").disabled=false;}
 }
 
 /* ---------- luoghi: campeggi, agricampeggi, SUP ---------- */
@@ -1041,13 +1043,28 @@ $("gear-reset").onclick=()=>{const k=G.gear.tab;for(const key of Object.keys(G.g
 $("gear-copy").onclick=async()=>{const k=G.gear.tab;const txt=`Cosa portare · ${GEAR[k].label}\n`+gearItems(k).map(([g,items])=>`\n${g}\n`+items.map(([i])=>`${G.gear.done[k+"|"+i]?"[x]":"[ ]"} ${i}`).join("\n")).join("\n");
   try{await navigator.clipboard.writeText(txt);setStatus("Lista copiata: incollala in un messaggio o nelle note.");}catch(e){setStatus("Copia non riuscita su questo browser.",true);}};
 
+/* una sola casella: riconosce da sola se è un luogo (paese, regione…) o il nome/numero di un itinerario */
+const isPlace=g=>!!g&&(g.cls==="place"||g.cls==="boundary"||/^(city|town|village|hamlet|suburb|municipality|county|state|region|island|locality|neighbourhood|borough|city_district|quarter|province|administrative)$/.test(g.addr||""));
 $("search").onclick=async()=>{
-  if(busy)return;const q=$("s-place").value.trim();
-  if(q){setStatus(`Cerco "${q}"…`);try{const g=await geocode(q);await runSearch(g,g.name);}catch(e){setStatus(e.message,true);}}
+  if(busy||nameBusy)return;const q=$("s-place").value.trim();
+  $("n-results").hidden=true;
+  if(q){setStatus(`Cerco "${q}"…`,false,true);
+    let g=null,gErr=null;try{g=await geocode(q);}catch(e){gErr=e;}
+    try{
+      if(isPlace(g)){/* luogo: percorsi attorno al luogo e, in parallelo, itinerari con quel nome nella zona */
+        const bb=[g.lat-0.25,g.lon-0.35,g.lat+0.25,g.lon+0.35];
+        await Promise.all([runSearch(g,g.name),nameSearch(q,{bbox:bb,ref:g,quiet:true})]);
+      }else{
+        const n=q.length>=2?await nameSearch(q,{bbox:null,ref:mapCenter()}):0;
+        if(!n){if(g){$("n-results").hidden=true;await runSearch(g,g.name);}
+          else{$("n-results").hidden=false;$("n-results").innerHTML=`<span class="busy-note">${esc(gErr instanceof TypeError?"Non riesco a raggiungere OpenStreetMap: controlla la connessione.":gErr&&!/Non trovo/.test(gErr.message)?gErr.message:`Non trovo "${q}": nessun luogo e nessun itinerario con questo nome o numero. Prova con il nome del comune o controlla le attività selezionate qui sopra.`)}</span>`;setStatus("");}}
+        else setStatus(`Trovati ${n} itinerari: scegline uno dall'elenco qui sotto.`);}
+    }catch(e){setStatus(e.message,true);}}
   else{initMap();const c=map?map.getCenter():{lat:45.8,lng:8.65};await runSearch({lat:c.lat,lon:c.lng},"al centro della mappa");}
 };
 $("s-place").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("search").click();}});
-$("near").onclick=()=>{if(busy)return;$("s-place").value="";locate(true,true);};
+$("near").onclick=()=>{if(busy)return;$("s-place").value="";$("n-results").hidden=true;locate(true,true);};
+function mapCenter(){initMap();const c=map?map.getCenter():{lat:45.8,lng:8.65};return{lat:c.lat,lon:c.lng};}
 $("refresh").onclick=refresh;
 $("here").onclick=()=>{if(busy||!map)return;const c=map.getCenter();runSearch({lat:c.lat,lon:c.lng},"a questa zona della mappa");};
 
@@ -1226,21 +1243,30 @@ async function pickAt(lat,lon){if(!map)return;
 const ROUTE_OF={mtb:"mtb",hike:"hiking|foot",bike:"bicycle",skialp:"piste"};
 const NET={lwn:"locale",rwn:"regionale",nwn:"nazionale",iwn:"internazionale",lcn:"locale",rcn:"regionale",ncn:"nazionale",icn:"internazionale"};
 let nameBusy=false;
-async function searchByName(){
-  if(nameBusy)return;const q=$("n-name").value.trim();if(q.length<3){setStatus("Scrivi almeno 3 lettere del nome dell'itinerario.",true);return;}
+/* itinerari per nome o per numero (ref): in una zona (bbox) oppure in tutta Italia */
+async function nameSearch(q,o){
+  nameBusy=true;const box=$("n-results"),quiet=!!o.quiet;
   initMap();const acts=Object.keys(ACT).filter(k=>G.search[k]);const routes=(acts.length?acts:Object.keys(ACT)).map(k=>ROUTE_OF[k]).join("|");
-  const rx=q.replace(/[.*+?^${}()|[\]\\"']/g,".");const where=$("n-where").value;
-  let scope;if(where==="it")scope="(area.it)";else{const b=map.getBounds();scope=`(${b.getSouth().toFixed(4)},${b.getWest().toFixed(4)},${b.getNorth().toFixed(4)},${b.getEast().toFixed(4)})`;}
-  const query=`[out:json][timeout:120];${where==="it"?"area(id:3600365331)->.it;":""}rel${scope}["route"~"^(${routes})$"]["name"~"${rx}",i];out tags center 60;`;
-  nameBusy=true;$("n-go").disabled=true;const box=$("n-results");box.hidden=false;box.innerHTML=`<span class="busy-note">Cerco "${esc(q)}" ${where==="it"?"in tutta Italia: può richiedere fino a un minuto…":"nella zona della mappa…"}</span>`;
-  try{const j=await overpass(query);const c=map.getCenter(),C={lat:c.lat,lon:c.lng};
-    const rows=j.elements.filter(el=>el.type==="relation"&&routeAct(el.tags||{})).map(el=>{const t=el.tags;const ce=el.center;return{id:el.id,t,act:routeAct(t),d:ce?hav(C,{lat:ce.lat,lon:ce.lon}):Infinity,exact:(t.name||"").toLowerCase()===q.toLowerCase()};})
+  const rx=q.replace(/[.*+?^${}()|[\]\\"']/g,".");
+  let scope="(area.it)",pre="area(id:3600365331)->.it;";
+  if(o.bbox){scope=`(${o.bbox.map(v=>v.toFixed(4)).join(",")})`;pre="";}
+  const f=`["route"~"^(${routes})$"]`;
+  const query=`[out:json][timeout:${o.bbox?60:120}];${pre}(rel${scope}${f}["name"~"${rx}",i];rel${scope}${f}["ref"~"^${rx}$",i];);out tags center 60;`;
+  if(!quiet){box.hidden=false;box.innerHTML=`<span class="busy-note">Cerco itinerari "${esc(q)}"${o.bbox?"":" in tutta Italia: può richiedere fino a un minuto…"}</span>`;}
+  let count=0;
+  try{const j=await overpass(query);const C=o.ref&&o.ref.lat!=null?{lat:o.ref.lat,lon:o.ref.lon}:mapCenter();
+    const ql=q.toLowerCase(),seen=new Set();
+    const rows=j.elements.filter(el=>el.type==="relation"&&routeAct(el.tags||{})&&!seen.has(el.id)&&seen.add(el.id)).map(el=>{const t=el.tags;const ce=el.center;return{id:el.id,t,act:routeAct(t),d:ce?hav(C,{lat:ce.lat,lon:ce.lon}):Infinity,exact:(t.name||"").toLowerCase()===ql||(t.ref||"").toLowerCase()===ql};})
       .sort((a,b)=>(b.exact-a.exact)||(a.d-b.d));
-    if(!rows.length){box.innerHTML=`<span class="busy-note">Nessun itinerario trovato con "${esc(q)}" nel nome${where==="map"?" nella zona visibile: prova \"In tutta Italia\" o sposta la mappa":""}. Controlla anche le attività selezionate qui sopra.</span>`;return;}
-    box.innerHTML=rows.map(r=>{const t=r.t,extra=[t.ref?"n. "+t.ref:"",t.from&&t.to?`${t.from} → ${t.to}`:"",NET[t.network]?"rete "+NET[t.network]:"",isFinite(r.d)?`a ${fmt(r.d/1000,0)} km dal centro della mappa`:""].filter(Boolean).join(" · ");
-      return`<button type="button" data-pa="byname" data-rel="${r.id}"><span>${dashSVG(r.act)} <b>${esc(t.name)}</b></span><small>${ACT[r.act].label}${extra?" · "+esc(extra):""}</small></button>`;}).join("");
-  }catch(e){box.innerHTML=`<span class="busy-note">${esc(e instanceof TypeError?"Non riesco a raggiungere OpenStreetMap: controlla la connessione.":e.message)}${where==="it"?" In tutta Italia la ricerca è pesante: prova con un nome più preciso o nella zona della mappa.":""}</span>`;}
-  finally{nameBusy=false;$("n-go").disabled=false;}
+    count=rows.length;
+    if(!rows.length){if(quiet)box.hidden=true;return 0;}
+    box.hidden=false;
+    box.innerHTML=(quiet?`<span class="busy-note">Itinerari con "${esc(q)}" nella zona:</span>`:"")+rows.map(r=>{const t=r.t,extra=[t.ref?"n. "+t.ref:"",t.from&&t.to?`${t.from} → ${t.to}`:"",NET[t.network]?"rete "+NET[t.network]:"",isFinite(r.d)?`a ${fmt(r.d/1000,0)} km ${quiet&&o.ref&&o.ref.name?"da "+o.ref.name:"dal centro della mappa"}`:""].filter(Boolean).join(" · ");
+      return`<button type="button" data-pa="byname" data-rel="${r.id}"><span>${dashSVG(r.act)} <b>${esc(t.name||("Itinerario "+t.ref))}</b></span><small>${ACT[r.act].label}${extra?" · "+esc(extra):""}</small></button>`;}).join("");
+  }catch(e){if(quiet){box.hidden=true;return 0;}
+    box.hidden=false;box.innerHTML=`<span class="busy-note">${esc(e instanceof TypeError?"Non riesco a raggiungere OpenStreetMap: controlla la connessione.":e.message)}</span>`;return 0;}
+  finally{nameBusy=false;}
+  return count;
 }
 async function loadRelation(id,btn){if(btn)btn.disabled=true;setStatus("Carico il percorso…");
   try{const j=await overpass(`[out:json][timeout:90];rel(${id});out body;way(r);out tags geom;`);const{waysById,rels}=parseWays(j);
@@ -1250,8 +1276,6 @@ async function loadRelation(id,btn){if(btn)btn.disabled=true;setStatus("Carico i
   }catch(e){setStatus(e instanceof TypeError?"Non riesco a raggiungere OpenStreetMap: controlla la connessione.":e.message,true);}
   finally{if(btn)btn.disabled=false;}
 }
-$("n-go").onclick=searchByName;
-$("n-name").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchByName();}});
 let nameFilter="",nameTimer=null;$("f-name").oninput=e=>{nameFilter=e.target.value;clearTimeout(nameTimer);nameTimer=setTimeout(render,180);};
 
 /* ---------- salvataggi in locale (IndexedDB, con riserva su localStorage) ---------- */
@@ -1434,6 +1458,6 @@ try{const az=new URLSearchParams(location.search).get("azione");if(az==="vicino"
   if(location.hash==="#miei")setTimeout(()=>$("miei").scrollIntoView(),400);}catch(e){}
 if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,EXAMPLES,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
 </script>
-<script src="aggiornamenti.js" data-version="1.1.0"></script>
+<script src="aggiornamenti.js" data-version="1.2.0"></script>
 </body>
 </html>
