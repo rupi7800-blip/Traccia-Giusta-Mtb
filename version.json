@@ -1,7 +1,7 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "date": "19/12/2026",
   "notes": [
-    "Sulla mappa compare un cerchio verde centrato sul mirino: mostra l'area che verrà cercata e si allarga o si stringe con il «Raggio di ricerca»"
+    "Il cursore «Raggio di ricerca» ora sta accanto al tasto «Cerca sulla mappa»"
   ]
 }
