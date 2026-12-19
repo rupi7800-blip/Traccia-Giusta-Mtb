@@ -106,7 +106,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .card-title{font-weight:700;font-size:1.05rem;margin:0;overflow-wrap:anywhere}
 .tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tag{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:4px;border:1px solid var(--line);color:var(--muted);display:inline-flex;align-items:center;gap:6px}
-.tag.src-esempio{border-style:dashed}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px 12px}
 .m{display:flex;flex-direction:column}
 .m b{font-family:var(--f-data);font-weight:600;font-size:1rem;font-variant-numeric:tabular-nums}
@@ -361,6 +360,10 @@ input[type=text],input[type=search],select{border:1px solid var(--line);border-r
 .note{font-size:.88rem}
 @media (max-width:460px){header{padding:20px 16px 16px;border-radius:20px}header h1{font-size:1.9rem}.panel{padding:18px;border-radius:18px}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) header{background:linear-gradient(180deg,var(--sage-soft),var(--bg))}}
+.mapsearch{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.mapsearch .hint b{color:var(--ink);font-weight:600}
+.map-wrap::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;pointer-events:none;z-index:450;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30' fill='none' stroke-linecap='round'><g stroke='%23ffffff' stroke-width='5'><path d='M15 3v8M15 19v8M3 15h8M19 15h8'/></g><g stroke='%232f6b4c' stroke-width='2.4'><path d='M15 3v8M15 19v8M3 15h8M19 15h8'/></g><circle cx='15' cy='15' r='2' fill='%232f6b4c'/></svg>") center/contain no-repeat}
 </style>
 </head>
 <body>
@@ -417,7 +420,6 @@ input[type=text],input[type=search],select{border:1px solid var(--line);border-r
       <button class="btn ghost" id="near" type="button">Vicino a me</button>
       <button class="btn ghost" id="refresh" type="button">Aggiorna</button>
       <span class="btn ghost filebtn">Importa GPX<input type="file" id="gpx" accept=".gpx,application/gpx+xml" multiple aria-label="Importa file GPX"></span>
-      <button class="btn ghost" id="clear" type="button">Togli esempi</button>
     </div>
     <p class="hint">Scrivi un luogo, un paese, una regione, il nome o il numero di un sentiero: l'app capisce da sola cosa cerchi. Con la casella vuota si cerca attorno al centro della mappa. "Vicino a me" cerca attorno alla tua posizione nel raggio scelto. "Aggiorna" ripete l'ultima ricerca con le impostazioni attuali. Un GPX importato prende l'attività della scheda aperta in alto.</p>
     <p class="status" id="status" role="status"></p>
@@ -429,6 +431,8 @@ input[type=text],input[type=search],select{border:1px solid var(--line);border-r
       <div class="fs-toast" id="fs-toast" role="status" hidden></div>
       <div class="fs-bar" id="fs-bar"><button class="fs-step" id="fs-prev" type="button" aria-label="Percorso precedente">‹</button><div class="fs-info" id="fs-info"></div><button class="fs-step" id="fs-next" type="button" aria-label="Percorso successivo">›</button></div>
     </div>
+    <div class="mapsearch"><button class="btn" id="map-search" type="button">Cerca sulla mappa</button>
+      <p class="hint"><b>Il centro della mappa</b> (segnato dal mirino) è il punto da cui si calcola il raggio di ricerca. Sposta la mappa fino a portare al centro la zona che ti interessa, poi tocca «Cerca sulla mappa». Il raggio si regola sopra, in «Raggio di ricerca».</p></div>
     <div class="panel draw" id="draw-panel" hidden>
       <div class="panel-head"><h2>Disegna una traccia</h2><span class="draw-stats" id="draw-stats">0 punti · 0,0 km</span></div>
       <p class="hint">Tocca la mappa per aggiungere i punti. Con "Segui i sentieri" il tratto tra due punti segue strade e sentieri esistenti; senza, è una linea dritta. L'attività è quella della scheda aperta in alto.</p>
@@ -633,20 +637,6 @@ function reqSummary(){
   $("req-sum").innerHTML=`Requisiti obbligatori ${A.label}: ${parts.join(" · ")}. Per non porre un limite, allarga gli intervalli${A.noSurface?"":`, porta sterrato e ${A.pathMetric} a 0%`} e seleziona tutti i livelli di difficoltà.${G.tab==="skialp"?" Prima di ogni gita consulta il bollettino valanghe.":""}`;
 }
 
-/* ---------- esempi simulati (marcati come tali) ---------- */
-function makeExample(id,act,name,cLat,cLon,rKm,base,amp,waveN,mix){
-  const pts=[];const N=260;
-  for(let i=0;i<N;i++){const t=i/(N-1)*Math.PI*2;const wob=1+0.18*Math.sin(3*t+id)+0.08*Math.cos(7*t);
-    pts.push({lat:cLat+rKm/111*Math.sin(t)*wob,lon:cLon+rKm/(111*Math.cos(rad(cLat)))*Math.cos(t)*wob*1.2,ele:base+amp*Math.max(0,Math.sin(t*waveN/2))**1.3+amp*0.04*Math.sin(t*5+id)});}
-  const L=lineLen(pts);return{id:"ex"+id,act,name,source:"esempio",pts,ways:mix.map(([f,tags])=>({len:L*f,tags}))};
-}
-const EXAMPLES=[
-  makeExample(1,"mtb","Esempio A · anello collinare scorrevole",45.765,8.617,4.2,250,640,2,[[.35,{highway:"track",tracktype:"grade3","mtb:scale":"1"}],[.3,{highway:"path","mtb:scale":"1"}],[.35,{highway:"residential"}]]),
-  makeExample(2,"mtb","Esempio B · salita lunga e discese tecniche",45.868,8.765,5.2,450,640,2,[[.3,{highway:"track",tracktype:"grade2"}],[.45,{highway:"path","mtb:scale":"2"}],[.1,{highway:"path","mtb:scale":"3"}],[.15,{highway:"tertiary"}]]),
-  makeExample(3,"hike","Esempio C · escursione in cresta",45.92,8.70,1.7,600,470,2,[[.7,{highway:"path",sac_scale:"mountain_hiking"}],[.3,{highway:"track",tracktype:"grade3",sac_scale:"hiking"}]]),
-  makeExample(4,"bike","Esempio D · ciclabile lungo il lago",45.80,8.62,5.0,200,90,3,[[.7,{highway:"cycleway",surface:"asphalt"}],[.3,{highway:"residential"}]])
-];
-
 /* ---------- stato ---------- */
 const DEF_ACT={
   mtb:{kmMin:25,kmMax:45,gMin:600,gMax:1200,grad:18,unp:40,path:20,scale:[1,2],loop:false},
@@ -656,7 +646,7 @@ const DEF_ACT={
 };
 const DEF_FILTER=()=>Object.fromEntries(Object.keys(ACT).map(k=>[k,Array(ACT[k].levels.length+1).fill(true)]));
 const DEF={tab:"mtb",act:JSON.parse(JSON.stringify(DEF_ACT)),search:{mtb:true,hike:true,skialp:false,bike:true},poi:{camp:false,agri:false,sup:false,rent:false},gear:{tab:"mtb",done:{}},ebike:false,batt:625,filter:DEF_FILTER(),showMiss:false};
-let G=load();let tracks=EXAMPLES.slice();
+let G=load();let tracks=[];
 function load(){try{const v=JSON.parse(localStorage.getItem("tg2-pref"));if(v&&v.act){const d=JSON.parse(JSON.stringify(DEF));for(const k of Object.keys(DEF_ACT)){const o=v.act[k]||{};if(o.km!=null&&o.kmMin==null){const t=(o.tol||20)/100;o.kmMin=Math.max(1,Math.round(o.km*(1-t)));o.kmMax=Math.round(o.km*(1+t));const gd=Math.max((o.gain||0)*t,100);o.gMin=Math.max(0,Math.round(((o.gain||0)-gd)/50)*50);o.gMax=Math.round(((o.gain||0)+gd)/50)*50;}delete o.km;delete o.gain;delete o.tol;d.act[k]={...d.act[k],...o};}const f=DEF_FILTER();if(v.filter)for(const k of Object.keys(f))if(Array.isArray(v.filter[k])&&v.filter[k].length===f[k].length)f[k]=v.filter[k];return{...d,...v,act:d.act,search:{...d.search,...(v.search||{})},poi:{...d.poi,...(v.poi||{})},gear:{...d.gear,...(v.gear||{})},filter:f};}}catch(e){}return JSON.parse(JSON.stringify(DEF));}
 function save(){try{localStorage.setItem("tg2-pref",JSON.stringify(G));}catch(e){}}
 
@@ -693,7 +683,6 @@ function bindPrefs(){
 }
 $("reset").onclick=()=>{G.act[G.tab]=JSON.parse(JSON.stringify(DEF_ACT[G.tab]));save();bindPrefs();render();};
 $("s-rad").oninput=()=>{$("v-rad").textContent=$("s-rad").value+" km";drawRadius();};$("v-rad").textContent=$("s-rad").value+" km";
-$("clear").onclick=()=>{tracks=tracks.filter(t=>t.source!=="esempio");fitted="";render();};
 
 /* ---------- legenda ---------- */
 function buildLegend(){
@@ -719,7 +708,7 @@ function profileSVG(a){
   <text x="294" y="85" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--f-data)">${fmt(a.lengthKm,1)} km</text></svg>`;
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const SRC={esempio:"Esempio · dati simulati",osm:"OpenStreetMap",gpx:"GPX importato",creata:"Creata da te",unita:"Unione di tracce"};
+const SRC={osm:"OpenStreetMap",gpx:"GPX importato",creata:"Creata da te",unita:"Unione di tracce"};
 const OWN=new Set(["gpx","creata","unita"]);
 const isOwn=t=>OWN.has(t.source)||!!t.pinned||!!t.saved;
 const picked=new Set(),seenCards=new Set();
@@ -1134,6 +1123,7 @@ $("near").onclick=()=>{if(busy)return;$("s-place").value="";$("n-results").hidde
 function mapCenter(){initMap();const c=map?map.getCenter():{lat:45.8,lng:8.65};return{lat:c.lat,lon:c.lng};}
 $("refresh").onclick=refresh;
 $("here").onclick=()=>{if(busy||!map)return;const c=map.getCenter();runSearch({lat:c.lat,lon:c.lng},"a questa zona della mappa");};
+$("map-search").onclick=()=>{if(busy||nameBusy)return;initMap();if(!map)return;const c=map.getCenter();$("n-results").hidden=true;runSearch({lat:c.lat,lon:c.lng},"al centro della mappa");};
 
 /* ---------- strumenti GPX ---------- */
 /* punti completi con quota: dalla traccia stessa o interpolando le quote campionate */
@@ -1523,8 +1513,8 @@ bindPrefs();bindPOIChecks();buildLegend();render();renderGear();initSaved();
 /* scorciatoie dall'icona: "Vicino a me" e "I miei percorsi" */
 try{const az=new URLSearchParams(location.search).get("azione");if(az==="vicino")setTimeout(()=>$("near").click(),400);
   if(location.hash==="#miei")setTimeout(()=>$("miei").scrollIntoView(),400);}catch(e){}
-if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,EXAMPLES,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
+if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
 </script>
-<script src="aggiornamenti.js" data-version="1.3.0"></script>
+<script src="aggiornamenti.js" data-version="1.4.0"></script>
 </body>
 </html>

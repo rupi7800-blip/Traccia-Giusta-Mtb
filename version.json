@@ -1,7 +1,8 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "19/12/2026",
   "notes": [
-    "Nuova grafica più chiara e leggera: caratteri più freschi, testi più facili da leggere, schede e pannelli più ariosi"
+    "Nuovo tasto «Cerca sulla mappa»: il centro della mappa, segnato da un mirino, è il punto da cui si calcola il raggio di ricerca",
+    "Rimossi i percorsi di esempio e il tasto «Togli esempi»"
   ]
 }
