@@ -1,7 +1,9 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.0",
   "date": "19/12/2026",
   "notes": [
-    "Il cursore «Raggio di ricerca» ora sta accanto al tasto «Cerca sulla mappa»"
+    "Ricerca più veloce: se un server di OpenStreetMap è lento o in errore, l'app passa subito all'altro",
+    "Ricerca più precisa: dislivello e pendenza calcolati con più punti di quota, percorsi «foot» inclusi, nomi trovati anche con accenti e apostrofi",
+    "Avviso quando i risultati del server sono incompleti"
   ]
 }

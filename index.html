@@ -664,7 +664,7 @@ function bindPrefs(){
   for(const[k,[iid,vid,f]]of Object.entries(sliders)){const el=$(iid);el.value=p[k];$(vid).textContent=f(p[k]);
     el.oninput=()=>{p[k]=+el.value;$(vid).textContent=f(p[k]);
       const o=PAIRS[k];if(o){const isMin=k.endsWith("Min");if(isMin?p[k]>p[o]:p[k]<p[o]){p[o]=p[k];const[oi,ov,of]=sliders[o];$(oi).value=p[o];$(ov).textContent=of(p[o]);}}
-      save();reqSummary();render();renderGear();};}
+      save();reqSummary();clearTimeout(slT);slT=setTimeout(()=>{render();renderGear();},120);};}
   reqSummary();
   $("l-path").textContent=A.pathLabel;$("p-unp").closest(".field").hidden=$("p-path").closest(".field").hidden=!!A.noSurface;$("l-scale").textContent="Difficoltà ("+A.scaleName+")";
   const sp=$("p-scale");sp.innerHTML="";
@@ -717,7 +717,10 @@ const picked=new Set(),seenCards=new Set();
 let lastOrder=[],lastCounts={pass:0,miss:0,fail:0};
 function render(){
   detectDuplicates();tracks.forEach(t=>{t.saved=saved.has(t.id);});
-  const all=tracks.filter(t=>!t.dupOf).map(t=>{t.a=t.a||analyze(t);const r=scoreTrack(t,t.a,G);const c=check(t,t.a,G);return{t,...r,c,own:isOwn(t),ok:!c.fails.length&&!c.missing.length,miss:!c.fails.length&&c.missing.length>0};});
+  const gk=JSON.stringify(G);
+  const all=tracks.filter(t=>!t.dupOf).map(t=>{t.a=t.a||analyze(t);
+    if(!t._ev||t._ev.a!==t.a||t._ev.gk!==gk)t._ev={a:t.a,gk,r:scoreTrack(t,t.a,G),c:check(t,t.a,G)};
+    const r=t._ev.r,c=t._ev.c;return{t,...r,c,own:isOwn(t),ok:!c.fails.length&&!c.missing.length,miss:!c.fails.length&&c.missing.length>0};});
   const ext=all.filter(x=>!x.own),nOwn=all.length-ext.length;
   const nPass=ext.filter(x=>x.ok).length,nMiss=ext.filter(x=>x.miss).length,nFail=ext.length-nPass-nMiss;
   lastCounts={pass:nPass,miss:nMiss,fail:nFail};
@@ -864,6 +867,7 @@ const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.priv
 /* fetch con timeout: una richiesta ferma non blocca più l'app */
 async function fetchT(url,opt,ms){
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms||30000);
+  const ext=opt&&opt.signal;if(ext){if(ext.aborted)ctl.abort();else ext.addEventListener("abort",()=>ctl.abort(),{once:true});}
   try{return await fetch(url,Object.assign({},opt,{signal:ctl.signal}));}
   catch(e){if(e&&e.name==="AbortError")throw Object.assign(new Error("Il servizio non risponde in tempo: la zona potrebbe essere troppo ampia. Riduci il raggio o riprova tra poco."),{timedOut:true});throw e;}
   finally{clearTimeout(tm);}
@@ -883,22 +887,37 @@ function overpass(q){return cached("op|"+q,NET_TTL,()=>overpassRaw(q));}
 /* il tempo d'attesa segue il limite dichiarato nella query ([timeout:N]) più un margine di rete */
 function overpassWait(q){const m=/\[timeout:(\d+)\]/.exec(q);return((m?+m[1]:60)+20)*1000;}
 async function overpassRaw(q){
-  let lastErr,scaduto=false;const wait=overpassWait(q);
+  const wait=overpassWait(q),body="data="+encodeURIComponent(q);let lastErr;
   for(let giro=0;giro<2;giro++){
-    for(const url of OVERPASS){try{const r=await fetchT(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}},wait);
-      if(r.ok){const j=await r.json();if(j&&j.remark)netCache.delete("op|"+q);return j;}lastErr=new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");}catch(e){lastErr=e;if(e&&e.timedOut)scaduto=true;}}
-    if(scaduto)break;/* una zona troppo grande non migliora riprovando: meglio dirlo subito */
+    try{return await overpassHedged(body,q,wait);}
+    catch(e){lastErr=e;if(e&&e.timedOut)break;/* zona troppo ampia: riprovare non serve */}
     if(giro===0)await sleep(1200);
   }
   throw lastErr;
 }
+/* il primo server parte subito; il secondo se il primo è lento (12 s) o fallisce. Vince la prima risposta valida, l'altra viene annullata */
+function overpassHedged(body,q,wait){
+  return new Promise((resolve,reject)=>{
+    const ctls=[],started=new Set();let done=false,fails=0,lastErr,timer=null;
+    const start=i=>{if(done||i>=OVERPASS.length||started.has(i))return;started.add(i);
+      const ctl=new AbortController();ctls.push(ctl);
+      fetchT(OVERPASS[i],{method:"POST",body,headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal},wait)
+        .then(async r=>{if(!r.ok)throw new Error("Il server di OpenStreetMap è occupato (errore "+r.status+"). Riprova tra un minuto o riduci il raggio.");return r.json();})
+        .then(j=>{if(done)return;done=true;clearTimeout(timer);ctls.forEach(c=>c.abort());if(j&&j.remark)netCache.delete("op|"+q);resolve(j);},
+          e=>{if(done)return;lastErr=e;fails++;if(fails>=OVERPASS.length){done=true;clearTimeout(timer);reject(lastErr);}else start(i+1);});};
+    start(0);timer=setTimeout(()=>start(1),12000);
+  });
+}
 /* i nomi di località non cambiano: cache più lunga */
 function geocode(q){return cached("geo|"+q.trim().toLowerCase(),60*60*1000,()=>geocodeRaw(q));}
 async function geocodeRaw(q){
-  const r=await fetchT("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&accept-language=it&q="+encodeURIComponent(q),null,15000);
+  const r=await fetchT("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=it&accept-language=it&q="+encodeURIComponent(q),null,15000);
   if(!r.ok)throw new Error("Ricerca della località non riuscita.");const j=await r.json();
   if(!j.length)throw new Error(`Non trovo "${q}" in Italia. Prova con il nome del comune.`);
-  return{lat:+j[0].lat,lon:+j[0].lon,name:j[0].display_name.split(",").slice(0,2).join(","),cls:j[0].category||j[0].class||"",addr:j[0].addresstype||j[0].type||""};
+  /* tra i candidati preferisco un luogo (comune, paese, regione) se è rilevante quasi quanto il primo risultato */
+  const isPl=x=>x.category==="place"||x.category==="boundary"||x.class==="place"||x.class==="boundary",top=j[0],imp=x=>+x.importance||0;
+  const g=isPl(top)?top:(imp(top)>0&&j.find(x=>isPl(x)&&imp(x)>=imp(top)*0.6)||top);
+  return{lat:+g.lat,lon:+g.lon,name:g.display_name.split(",").slice(0,2).join(","),cls:g.category||g.class||"",addr:g.addresstype||g.type||""};
 }
 function chainWays(geoms){
   const segs=geoms.filter(g=>g&&g.length>1).map(g=>g.slice());if(!segs.length)return[];
@@ -922,38 +941,49 @@ function groupCycleways(ways,nameOf){nameOf=nameOf||(w=>w.tags.name);
   return out;
 }
 /* quote di più percorsi in una sola richiesta (max 100 punti per chiamata) */
+/* quote: un punto ogni ~250 m (min 24, max 140 per percorso), in richieste da 100 punti al massimo */
+const ELEV_BUDGET=36,elevCache=new Map(),elevTries=new Map(),elevMsgs=new Set();let elevLeft=ELEV_BUDGET;
+const elevPlan=t=>Math.max(24,Math.min(140,Math.round(lineLen(t.pts)/250)));
 async function addElevationBatch(batch){
-  const n=Math.floor(100/batch.length),sets=batch.map(t=>samplesN(t.pts,n));
-  const flat=sets.flat();
-  const url="https://api.opentopodata.org/v1/eudem25m?locations="+flat.map(p=>p.lat.toFixed(5)+","+p.lon.toFixed(5)).join("|");
-  const r=await fetchT(url,null,20000);if(r.status===429)throw Object.assign(new Error("limite"),{limit:true});if(!r.ok)throw new Error("quote");
-  const j=await r.json();let k=0;
-  return sets.map(s=>s.map(p=>({lat:p.lat,lon:p.lon,ele:j.results[k]?j.results[k++].elevation:(k++,null)})));
+  const sets=batch.map(t=>samplesN(t.pts,elevPlan(t))),flat=sets.flat(),el=[];let calls=0;
+  for(let i=0;i<flat.length;i+=100){
+    if(i)await sleep(1100);
+    const part=flat.slice(i,i+100);
+    const r=await fetchT("https://api.opentopodata.org/v1/eudem25m?locations="+part.map(p=>p.lat.toFixed(5)+","+p.lon.toFixed(5)).join("|"),null,20000);calls++;
+    if(r.status===429)throw Object.assign(new Error("limite"),{limit:true,calls});if(!r.ok)throw Object.assign(new Error("quote"),{calls});
+    const j=await r.json();part.forEach((p,k)=>el.push(j.results&&j.results[k]?j.results[k].elevation:null));
+  }
+  let k=0;return{calls,res:sets.map(s=>s.map(p=>({lat:p.lat,lon:p.lon,ele:el[k++]})))};
 }
-let elevBusy=false,elevTimer=null,elevCalls=0;const elevTried=new Set();
+let elevBusy=false,elevTimer=null,elevCalls=0;
 const hasEle=t=>!!t.elevPts||t.pts.filter(p=>p.ele!=null&&isFinite(p.ele)).length>t.pts.length*0.8;
-function needsElev(t){return t.source!=="esempio"&&!t.dupOf&&!hasEle(t)&&!elevTried.has(t.id)&&(isOwn(t)||check(t,t.a,G).fails.length===0);}
+function needsElev(t){return t.source!=="esempio"&&!t.dupOf&&!hasEle(t)&&(elevTries.get(t.id)||0)<2&&(isOwn(t)||check(t,t.a,G).fails.length===0);}
 function scheduleElev(){clearTimeout(elevTimer);elevTimer=setTimeout(runElevQueue,700);}
 async function runElevQueue(){
   if(elevBusy)return;elevBusy=true;let did=false,stopMsg="";
   try{for(;;){
-    const cand=tracks.filter(needsElev);if(!cand.length)break;
-    if(elevCalls>=200){stopMsg="Ho raggiunto il limite di verifiche per questa sessione: ricarica la pagina per continuare.";break;}
+    const all=tracks.filter(needsElev);if(!all.length)break;
+    if(elevCalls>=400){stopMsg="Ho raggiunto il limite di verifiche per questa sessione: ricarica la pagina per continuare.";break;}
+    /* il limite per ricerca vale per i percorsi trovati online; le tracce dell'utente (GPX, create, salvate) sono sempre verificate */
+    const cand=elevLeft>0?all:all.filter(isOwn);
+    if(!cand.length){stopMsg=`Ho verificato le quote dei ${ELEV_BUDGET} percorsi più adatti: gli altri restano da verificare. Rifai la ricerca per controllarne altri.`;break;}
     const sc=new Map(cand.map(t=>[t.id,scoreTrack(t,t.a,G).score]));
     cand.sort((a,b)=>sc.get(b.id)-sc.get(a.id));
-    const batch=cand.slice(0,2);batch.forEach(t=>elevTried.add(t.id));
-    setStatus(`Verifico i requisiti con le quote: ${cand.length} percors${cand.length===1?"o":"i"} da controllare…`,false,true);
-    try{const res=await addElevationBatch(batch);batch.forEach((t,i)=>{t.elevPts=res[i];t.a=analyze(t);if(saved.has(t.id))persist(t);});elevCalls++;did=true;}
-    catch(e){if(e.limit){stopMsg="Il servizio delle quote ha raggiunto il limite giornaliero: alcuni percorsi restano da verificare.";break;}}
+    const batch=[];let npt=0;for(const t of cand){const n=elevPlan(t);if(batch.length&&(npt+n>100||batch.length>=4))break;batch.push(t);npt+=n;}
+    const seq=searchSeq;batch.forEach(t=>elevTries.set(t.id,(elevTries.get(t.id)||0)+1));
+    setStatus(`Verifico i requisiti con le quote: ${Math.min(cand.length,elevLeft)} percors${Math.min(cand.length,elevLeft)===1?"o":"i"} da controllare…`,false,true);
+    try{const out=await addElevationBatch(batch);elevCalls+=out.calls;if(seq===searchSeq)elevLeft-=batch.filter(t=>!isOwn(t)).length;
+      batch.forEach((t,i)=>{t.elevPts=out.res[i];t.a=analyze(t);elevCache.set(t.id,{L:t.lengthM,pts:out.res[i]});if(elevCache.size>300)elevCache.delete(elevCache.keys().next().value);if(saved.has(t.id))persist(t);});did=true;}
+    catch(e){elevCalls+=e.calls||1;if(e.limit){stopMsg="Il servizio delle quote ha raggiunto il limite giornaliero: alcuni percorsi restano da verificare.";break;}}
     render();await sleep(1100);
   }}finally{elevBusy=false;}
-  if(stopMsg)setStatus(stopMsg,true);
+  if(stopMsg){if(!elevMsgs.has(stopMsg)){elevMsgs.add(stopMsg);setStatus(stopMsg,true);}}
   else if(did)setStatus(`Verifica completata: ${lastCounts.pass} percors${lastCounts.pass===1?"o rispetta":"i rispettano"} tutti i requisiti${lastCounts.miss?`, ${lastCounts.miss} da verificare`:""}, ${lastCounts.fail} esclus${lastCounts.fail===1?"o":"i"}.`);
 }
 let busy=false;
 let searchSeq=0;
 async function runSearch(center,label,fresh){
-  netFresh=!!fresh;const mySeq=++searchSeq;
+  netFresh=!!fresh;const mySeq=++searchSeq;elevTries.clear();elevMsgs.clear();elevLeft=ELEV_BUDGET;
   const acts=Object.keys(ACT).filter(k=>G.search[k]),pois=Object.keys(POI).filter(k=>G.poi[k]);
   if(!acts.length&&!pois.length){setStatus("Scegli almeno un'attività o un tipo di luogo da cercare.",true);return;}
   busy=true;$("search").disabled=$("near").disabled=$("refresh").disabled=true;$("here").hidden=true;
@@ -970,18 +1000,19 @@ async function runSearch(center,label,fresh){
     if(acts.length){
       const parts=[];
       if(acts.includes("mtb"))parts.push(`rel["route"="mtb"](around:${R},${c});`);
-      if(acts.includes("hike"))parts.push(`rel["route"="hiking"]["network"!~"^(iwn|nwn)$"](around:${R},${c});`);
+      if(acts.includes("hike"))parts.push(`rel["route"~"^(hiking|foot)$"]["network"!~"^(iwn|nwn)$"](around:${R},${c});`);
       if(acts.includes("bike"))parts.push(`rel["route"="bicycle"]["network"!~"^(icn|ncn)$"](around:${R},${c});`);
       if(acts.includes("skialp"))parts.push(`rel["route"="piste"]["piste:type"="skitour"](around:${R},${c});`);
-      let q=`[out:json][timeout:120][maxsize:200000000];(${parts.join("")})->.r;.r out body;way(r.r);out tags geom;`;
-      if(acts.includes("bike"))q+=`way["highway"="cycleway"]["name"](around:${R},${c});out tags geom;`;
-      if(acts.includes("skialp"))q+=`way["piste:type"="skitour"](around:${R},${c});out tags geom;`;
-      const j=await overpass(q);const waysById=new Map(),rels=[];
+      let q=`[out:json][timeout:120][maxsize:200000000];(${parts.join("")})->.r;.r out body qt;way(r.r);out tags geom qt;`;
+      if(acts.includes("bike"))q+=`way["highway"="cycleway"]["name"](around:${R},${c});out tags geom qt;`;
+      if(acts.includes("skialp"))q+=`way["piste:type"="skitour"](around:${R},${c});out tags geom qt;`;
+      const j=await overpass(q);const partial=!!(j&&j.remark);
+      const partialTxt=partial?" Attenzione: il server ha raggiunto il limite di tempo e i risultati potrebbero essere incompleti: riduci il raggio.":"";const waysById=new Map(),rels=[];
       for(const el of j.elements){if(el.type==="way"){if(!waysById.has(el.id)){const geom=(el.geometry||[]).map(g=>({lat:g.lat,lon:g.lon}));waysById.set(el.id,{id:el.id,tags:el.tags||{},geom,len:lineLen(geom)});}}else if(el.type==="relation")rels.push(el);}
       const found=[],inRel={bike:new Set(),skialp:new Set()};
       for(const rel of rels){const t=rel.tags||{};
-        const act=t.route==="mtb"?"mtb":t.route==="hiking"?"hike":t.route==="bicycle"?"bike":(t.route==="piste"&&t["piste:type"]==="skitour")?"skialp":null;if(!act)continue;
-        const ws=rel.members.filter(m=>m.type==="way"&&waysById.has(m.ref)).map(m=>waysById.get(m.ref));if(!ws.length)continue;
+        const act=t.route==="mtb"?"mtb":(t.route==="hiking"||t.route==="foot")?"hike":t.route==="bicycle"?"bike":(t.route==="piste"&&t["piste:type"]==="skitour")?"skialp":null;if(!act)continue;
+        const ws=[...new Set(rel.members.filter(m=>m.type==="way"&&waysById.has(m.ref)).map(m=>m.ref))].map(id=>waysById.get(id));if(!ws.length)continue;
         if(inRel[act])ws.forEach(w=>inRel[act].add(w.id));
         const lengthM=ws.reduce((s,w)=>s+w.len,0);if(lengthM<1500||lengthM>200000)continue;
         const relLevel=act==="mtb"?mtbLevel(t["mtb:scale"]):act==="hike"?caiLevel(t.cai_scale):act==="skialp"?skiLevel(t["piste:difficulty"]):null;
@@ -993,11 +1024,11 @@ async function runSearch(center,label,fresh){
         for(const g of groupCycleways(sw,w=>w.tags["piste:name"]||w.tags.name||w.tags.ref||"Itinerario scialpinistico senza nome"))
           found.push({id:"sk"+g.ways[0].id,osmId:g.ways[0].id,osmType:"way",act:"skialp",name:g.name,source:"osm",ways:g.ways,lengthM:g.len,pts:chainWays(g.ways.map(w=>w.geom))});}
       tracks=tracks.filter(isOwn);
-      if(!found.length)setStatus("Nessun percorso mappato in questo raggio per le attività scelte. Prova ad allargarlo.",true);
-      else{found.forEach(t=>{t.a=analyze(t);t.pre=scoreTrack(t,t.a,G).score;});found.sort((a,b)=>b.pre-a.pre);
+      if(!found.length)setStatus("Nessun percorso mappato in questo raggio per le attività scelte. Prova ad allargarlo."+partialTxt,true);
+      else{found.forEach(t=>{const ec=elevCache.get(t.id);if(ec&&Math.abs(ec.L-t.lengthM)<=t.lengthM*0.01)t.elevPts=ec.pts;t.a=analyze(t);t.pre=scoreTrack(t,t.a,G).score;});found.sort((a,b)=>b.pre-a.pre);
         const have=new Set(tracks.map(t=>t.id));tracks.push(...found.filter(f=>!have.has(f.id)));
         const cnt=acts.map(a=>`${found.filter(t=>t.act===a).length} ${ACT[a].label.toLowerCase()}`).join(", ");
-        setStatus(`Trovati ${found.length} percorsi (${cnt}). Verifico i requisiti…`,false,true);}
+        setStatus(`Trovati ${found.length} percorsi (${cnt}). Verifico i requisiti…${partialTxt}`,false,true);}
       selId=null;fitted="";render();
     }
     if(pois.length){await poiP;if(!acts.length)setStatus(`Trovati ${poiData.length} luoghi.`);}
@@ -1268,7 +1299,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-pa]");if(!
 /* ---------- da relazione OSM a percorso ---------- */
 function routeAct(t){return t.route==="mtb"?"mtb":t.route==="hiking"||t.route==="foot"?"hike":t.route==="bicycle"?"bike":(t.route==="piste"&&t["piste:type"]==="skitour")?"skialp":null;}
 function relToTrack(rel,waysById){const t=rel.tags||{},act=routeAct(t);if(!act)return null;
-  const ws=rel.members.filter(m=>m.type==="way"&&waysById.has(m.ref)).map(m=>waysById.get(m.ref));if(!ws.length)return null;
+  const ws=[...new Set(rel.members.filter(m=>m.type==="way"&&waysById.has(m.ref)).map(m=>m.ref))].map(id=>waysById.get(id));if(!ws.length)return null;
   const relLevel=act==="mtb"?mtbLevel(t["mtb:scale"]):act==="hike"?caiLevel(t.cai_scale):act==="skialp"?skiLevel(t["piste:difficulty"]):null;
   const name=t.name||(t.ref?(act==="hike"?"Sentiero "+t.ref:t.ref):null)||`${ACT[act].label} ${rel.id}`;
   return{id:"osm"+rel.id,osmId:rel.id,act,name,source:"osm",ways:ws,lengthM:ws.reduce((s,w)=>s+w.len,0),pts:chainWays(ws.map(w=>w.geom)),relLevel};}
@@ -1307,15 +1338,18 @@ async function pickAt(lat,lon){if(!map)return;
 const ROUTE_OF={mtb:"mtb",hike:"hiking|foot",bike:"bicycle",skialp:"piste"};
 const NET={lwn:"locale",rwn:"regionale",nwn:"nazionale",iwn:"internazionale",lcn:"locale",rcn:"regionale",ncn:"nazionale",icn:"internazionale"};
 let nameBusy=false;
+/* testo cercato -> espressione regolare Overpass: ignora accenti e apostrofi curvi */
+const ACC={a:"aàáâäã",c:"cç",e:"eèéêë",i:"iìíîï",n:"nñ",o:"oòóôöõ",u:"uùúûü"};
+function nameRx(q){return q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split("").map(ch=>ACC[ch]?`[${ACC[ch]}${ACC[ch].toUpperCase()}]`:/['’‘`´]/.test(ch)?"['’]":/[.*+?^${}()|[\]\\"]/.test(ch)?".":ch).join("");}
 /* itinerari per nome o per numero (ref): in una zona (bbox) oppure in tutta Italia */
 async function nameSearch(q,o){
   nameBusy=true;const box=$("n-results"),quiet=!!o.quiet;
   initMap();const acts=Object.keys(ACT).filter(k=>G.search[k]);const routes=(acts.length?acts:Object.keys(ACT)).map(k=>ROUTE_OF[k]).join("|");
-  const rx=q.replace(/[.*+?^${}()|[\]\\"']/g,".");
+  const rx=nameRx(q);
   let scope="(area.it)",pre="area(id:3600365331)->.it;";
   if(o.bbox){scope=`(${o.bbox.map(v=>v.toFixed(4)).join(",")})`;pre="";}
   const f=`["route"~"^(${routes})$"]`;
-  const query=`[out:json][timeout:${o.bbox?60:120}];${pre}(rel${scope}${f}["name"~"${rx}",i];rel${scope}${f}["ref"~"^${rx}$",i];);out tags center 60;`;
+  const query=`[out:json][timeout:${o.bbox?60:120}];${pre}(rel${scope}${f}[~"^(name|alt_name|official_name)$"~"${rx}",i];rel${scope}${f}["ref"~"^${rx}$",i];);out tags center 100;`;
   if(!quiet){box.hidden=false;box.innerHTML=`<span class="busy-note">Cerco itinerari "${esc(q)}"${o.bbox?"":" in tutta Italia: può richiedere fino a un minuto…"}</span>`;}
   let count=0;
   try{const j=await overpass(query);const C=o.ref&&o.ref.lat!=null?{lat:o.ref.lat,lon:o.ref.lon}:mapCenter();
@@ -1340,7 +1374,7 @@ async function loadRelation(id,btn){if(btn)btn.disabled=true;setStatus("Carico i
   }catch(e){setStatus(e instanceof TypeError?"Non riesco a raggiungere OpenStreetMap: controlla la connessione.":e.message,true);}
   finally{if(btn)btn.disabled=false;}
 }
-let nameFilter="",nameTimer=null;$("f-name").oninput=e=>{nameFilter=e.target.value;clearTimeout(nameTimer);nameTimer=setTimeout(render,180);};
+let slT=null;let nameFilter="",nameTimer=null;$("f-name").oninput=e=>{nameFilter=e.target.value;clearTimeout(nameTimer);nameTimer=setTimeout(render,180);};
 
 /* ---------- salvataggi in locale (IndexedDB, con riserva su localStorage) ---------- */
 const Store={db:null,
@@ -1522,6 +1556,6 @@ try{const az=new URLSearchParams(location.search).get("azione");if(az==="vicino"
   if(location.hash==="#miei")setTimeout(()=>$("miei").scrollIntoView(),400);}catch(e){}
 if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
 </script>
-<script src="aggiornamenti.js" data-version="1.5.1"></script>
+<script src="aggiornamenti.js" data-version="1.6.0"></script>
 </body>
 </html>
