@@ -19,8 +19,8 @@
 <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
 <link rel="dns-prefetch" href="https://overpass-api.de">
 <link rel="dns-prefetch" href="https://nominatim.openstreetmap.org">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap"></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
@@ -294,6 +294,73 @@ summary{min-height:36px;display:flex;align-items:center}
 .searchbox input{min-height:54px;font-size:1.08rem;padding:12px 14px 12px 44px;border:2px solid var(--forest);border-radius:14px;box-shadow:0 2px 10px color-mix(in srgb,var(--forest) 18%,transparent);
   background:var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b5a43' stroke-width='2.2' stroke-linecap='round'><circle cx='11' cy='11' r='6.5'/><path d='M16 16l5 5'/></svg>") 14px center/20px no-repeat}
 .searchbox input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--forest) 28%,transparent)}
+
+/* ===== Grafica 1.3: chiara, leggera, facile da consultare ===== */
+:root{
+  --f-display:"Outfit","DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-data:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --bg:#fafaf6; --surface:#ffffff; --ink:#24322b; --muted:#66746b; --line:#e7eae1;
+  --forest:#2f6b4c; --forest-2:#2f6b4c; --sage:#bcd3c0; --sage-soft:#f1f6ef; --btn:#3a7d5b;
+  --shadow:0 1px 2px rgba(36,50,43,.04),0 4px 14px rgba(36,50,43,.05);
+}
+body{background:var(--bg);font-size:16px;line-height:1.6;font-weight:400;letter-spacing:.005em}
+.wrap{gap:26px}
+/* titoli e etichette: niente maiuscolo, niente grassetto pesante */
+h1{font-family:var(--f-display);font-weight:600;font-size:2.15rem;letter-spacing:-.01em;line-height:1.1}
+h2{font-family:var(--f-display);font-weight:500;font-size:1.4rem;letter-spacing:0;text-transform:none}
+h2::before{display:none}
+.field label,.lbl,.gear h3{font-size:.9rem;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
+.field label.mini{font-weight:500}
+.tag,.tags .tag{font-size:.8rem;font-weight:500;letter-spacing:0;text-transform:none}
+.chip{font-size:.8rem;font-weight:600;letter-spacing:0}
+.m span{font-size:.8rem;letter-spacing:0;text-transform:none}
+.m b{font-weight:600;font-size:1.05rem}
+.rank small{font-size:.75rem;letter-spacing:0;text-transform:none}
+.score{font-family:var(--f-display);font-weight:600;font-size:2rem}
+.card-title{font-weight:600;font-size:1.1rem}
+.val,.draw-stats,.sv-meta{font-family:var(--f-body);font-weight:500}
+summary,.mapbtn,.pick{font-weight:500}
+.hint,.sub{color:var(--muted)}
+/* testata chiara */
+header{color:var(--ink);background:linear-gradient(180deg,var(--sage-soft),var(--bg));border:1px solid var(--line);box-shadow:none;padding:24px 22px 20px;border-radius:24px}
+header::before{opacity:.5;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='420' height='160' viewBox='0 0 420 160'><g fill='none' stroke='%23b9d0bd' stroke-width='1.2'><path d='M-10 120C60 70 110 130 170 90S280 40 340 80s80 30 100 10'/><path d='M-10 138C60 92 110 148 170 108S280 62 340 100s80 30 100 10'/><path d='M-10 102C60 50 110 112 170 72S280 22 340 60s80 30 100 10'/><path d='M-10 84C60 32 110 94 170 54S280 4 340 42s80 30 100 10'/></g></svg>") center/cover no-repeat}
+header h1{color:var(--ink)}
+header .sub{color:var(--muted);font-size:1.02rem}
+header .brand img{box-shadow:0 1px 4px rgba(36,50,43,.18)}
+header .install{background:var(--surface);border-color:var(--line);color:var(--ink)}
+header .install .hint{color:var(--muted)}
+header .install-help{background:var(--surface);border-color:var(--line);color:var(--ink)}
+header .btn{background:var(--btn);color:var(--btn-ink)}
+.quick a,.quick button{background:var(--surface);color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:.95rem;box-shadow:none}
+.quick a:hover,.quick button:hover{background:var(--sage-soft);border-color:var(--sage)}
+.quick .go{background:var(--btn);color:var(--btn-ink);border-color:var(--btn);font-weight:600}
+.quick .go:hover{filter:brightness(1.07);background:var(--btn)}
+/* pannelli e schede più leggeri */
+.panel,.card,.poi-box,.sv-item,.mergebar{box-shadow:none;border-color:var(--line)}
+.panel{padding:22px;gap:18px;border-radius:20px}
+.card{border-radius:18px;padding:18px 18px 16px 22px;box-shadow:var(--shadow)}
+.card::before{width:4px}
+.card.sel{box-shadow:0 0 0 2px var(--forest)}
+.rank{background:transparent;border:1px solid var(--line);border-radius:14px;align-self:start}
+.metrics{background:var(--sage-soft);border-radius:14px}
+.req{background:var(--sage-soft);border-radius:14px}
+/* controlli: pillole morbide */
+.btn{font-weight:600;border-radius:999px;box-shadow:none;padding:10px 20px}
+.btn.ghost{background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:500}
+.tab{font-weight:500;border-radius:999px;background:var(--surface)}
+.tab[aria-selected=true]{background:var(--sage-soft);color:var(--forest);border-color:var(--forest);font-weight:600}
+.scale-pick button{font-family:var(--f-body);font-weight:500}
+.scale-pick button[aria-pressed=true]{font-weight:600}
+input[type=text],input[type=search],select{border:1px solid var(--line);border-radius:14px;min-height:46px}
+.searchbox label{font-size:.95rem;font-weight:600;color:var(--forest)}
+.searchbox input{border:2px solid var(--sage);border-radius:999px;min-height:56px;font-size:1.05rem;box-shadow:var(--shadow);padding-left:48px;background-position:18px center}
+.searchbox input:focus{border-color:var(--forest);box-shadow:0 0 0 4px color-mix(in srgb,var(--forest) 16%,transparent)}
+#map{border-radius:20px;box-shadow:none;border:1px solid var(--line)}
+.empty{background:var(--sage-soft);border-color:transparent;border-radius:18px}
+.note{font-size:.88rem}
+@media (max-width:460px){header{padding:20px 16px 16px;border-radius:20px}header h1{font-size:1.9rem}.panel{padding:18px;border-radius:18px}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) header{background:linear-gradient(180deg,var(--sage-soft),var(--bg))}}
 </style>
 </head>
 <body>
@@ -1458,6 +1525,6 @@ try{const az=new URLSearchParams(location.search).get("azione");if(az==="vicino"
   if(location.hash==="#miei")setTimeout(()=>$("miei").scrollIntoView(),400);}catch(e){}
 if(typeof module!=="undefined")module.exports={analyze,scoreTrack,groupCycleways,EXAMPLES,G,get tracks(){return tracks},set tracks(v){tracks=v},detectDuplicates,toGPX,ptsWithEle};
 </script>
-<script src="aggiornamenti.js" data-version="1.2.0"></script>
+<script src="aggiornamenti.js" data-version="1.3.0"></script>
 </body>
 </html>

@@ -1,8 +1,7 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "date": "19/12/2026",
   "notes": [
-    "Ricerca semplificata: una sola casella che riconosce luoghi, paesi, regioni, nomi e numeri dei sentieri",
-    "Un solo tasto Cerca"
+    "Nuova grafica più chiara e leggera: caratteri più freschi, testi più facili da leggere, schede e pannelli più ariosi"
   ]
 }
