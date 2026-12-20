@@ -1,9 +1,7 @@
 {
-  "version": "1.6.0",
-  "date": "19/12/2026",
+  "version": "1.7.0",
+  "date": "20/12/2026",
   "notes": [
-    "Ricerca più veloce: se un server di OpenStreetMap è lento o in errore, l'app passa subito all'altro",
-    "Ricerca più precisa: dislivello e pendenza calcolati con più punti di quota, percorsi «foot» inclusi, nomi trovati anche con accenti e apostrofi",
-    "Avviso quando i risultati del server sono incompleti"
+    "Nuova lente sulla mappa per cercare un luogo, come nelle mappe: la mappa si sposta sul luogo e decidi tu se cercare i sentieri"
   ]
 }
